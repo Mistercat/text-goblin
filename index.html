@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tiny Text Goblin</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-copy">
+        <p class="eyebrow">Phase 1 + Phase 2 + Phase 3</p>
+        <h1>Tiny Text Goblin</h1>
+        <p class="lede">
+          Work from count-based n-grams to a tiny neural model and a tiny
+          transformer-style attention model, then compare how each predictor
+          generates text.
+        </p>
+      </div>
+      <div class="model-sketch" aria-label="A context flowing through two predictor styles">
+        <span class="token">t</span>
+        <span class="token">h</span>
+        <span class="arrow">&rarr;</span>
+        <span class="choice wide">counts</span>
+        <span class="arrow">&rarr;</span>
+        <span class="choice wide rose">weights</span>
+        <span class="arrow">&rarr;</span>
+        <span class="choice wide amber-choice">attention</span>
+      </div>
+    </header>
+
+    <main class="app-shell">
+      <section class="panel controls-panel" aria-labelledby="controls-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Corpus</p>
+            <h2 id="controls-title">Shared Setup</h2>
+          </div>
+          <button id="resetButton" class="secondary-button" type="button">Reset</button>
+        </div>
+
+        <label class="field">
+          <span>Source</span>
+          <select id="corpusSelect">
+            <option value="shakespeare">Shakespeare sample</option>
+            <option value="procian">Procian sample</option>
+            <option value="custom">Custom text</option>
+          </select>
+        </label>
+
+        <label class="field corpus-field">
+          <span>Training text</span>
+          <textarea id="corpusText" spellcheck="false"></textarea>
+        </label>
+
+        <div class="control-grid">
+          <label class="field">
+            <span>Seed text</span>
+            <input id="seedInput" type="text" value="To be" autocomplete="off">
+          </label>
+
+          <label class="field">
+            <span>Generated length</span>
+            <input id="lengthInput" type="number" min="1" max="2000" step="1" value="240">
+          </label>
+
+          <label class="field">
+            <span>Temperature <output id="temperatureValue">1.0</output></span>
+            <input id="temperatureSlider" type="range" min="0.1" max="2.5" step="0.1" value="1">
+          </label>
+        </div>
+
+        <nav class="lesson-tabs" aria-label="Learning steps">
+          <button id="tabNgram" class="tab-button active" type="button" data-tab="ngram">1. N-gram</button>
+          <button id="tabNeural" class="tab-button" type="button" data-tab="neural">2. Neural</button>
+          <button id="tabTransformer" class="tab-button" type="button" data-tab="transformer">3. Transformer</button>
+          <button id="tabCompare" class="tab-button" type="button" data-tab="compare">Compare</button>
+        </nav>
+
+        <section id="ngramControls" class="control-section active" aria-label="N-gram controls">
+          <div class="control-grid">
+            <label class="field">
+              <span>N-gram order</span>
+              <select id="orderSelect">
+                <option value="1">1</option>
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Top-k</span>
+              <input id="topKInput" type="number" min="0" max="50" step="1" value="0" aria-describedby="topk-help">
+            </label>
+          </div>
+          <p id="topk-help" class="hint">Use 0 to keep every possible next character.</p>
+
+          <div class="button-row">
+            <button id="trainButton" class="primary-button" type="button">Train N-gram</button>
+            <button id="generateButton" class="primary-button accent" type="button">Generate</button>
+          </div>
+        </section>
+
+        <section id="neuralControls" class="control-section" aria-label="Neural controls">
+          <div class="control-grid">
+            <label class="field">
+              <span>Context length</span>
+              <select id="neuralContextSelect">
+                <option value="4">4</option>
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+                <option value="16">16</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Hidden size</span>
+              <select id="hiddenSizeSelect">
+                <option value="8">8</option>
+                <option value="16" selected>16</option>
+                <option value="24">24</option>
+                <option value="32">32</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Learning rate</span>
+              <input id="learningRateInput" type="number" min="0.001" max="1" step="0.005" value="0.05">
+            </label>
+
+            <label class="field">
+              <span>Batch size</span>
+              <input id="batchSizeInput" type="number" min="1" max="128" step="1" value="24">
+            </label>
+          </div>
+
+          <div class="button-stack">
+            <div class="button-row">
+              <button id="neuralResetButton" class="secondary-button" type="button">Reset Neural</button>
+              <button id="neuralTrainPauseButton" class="primary-button" type="button">Train</button>
+            </div>
+            <div class="button-row">
+              <button id="neuralStepButton" class="secondary-button" type="button">Step Batch</button>
+              <button id="neuralEpochButton" class="secondary-button" type="button">Train Epoch</button>
+            </div>
+            <button id="neuralGenerateButton" class="primary-button accent" type="button">Generate Neural</button>
+          </div>
+        </section>
+
+        <section id="transformerControls" class="control-section" aria-label="Transformer controls">
+          <div class="control-grid">
+            <label class="field">
+              <span>Context length</span>
+              <select id="transformerContextSelect">
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+                <option value="16">16</option>
+                <option value="24">24</option>
+                <option value="32">32</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Embedding size</span>
+              <select id="transformerEmbeddingSelect">
+                <option value="8" selected>8</option>
+                <option value="16">16</option>
+                <option value="32">32</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Learning rate</span>
+              <input id="transformerLearningRateInput" type="number" min="0.0005" max="0.5" step="0.0025" value="0.03">
+            </label>
+
+            <label class="field">
+              <span>Batch size</span>
+              <input id="transformerBatchSizeInput" type="number" min="1" max="96" step="1" value="12">
+            </label>
+          </div>
+
+          <div class="button-stack">
+            <div class="button-row">
+              <button id="transformerResetButton" class="secondary-button" type="button">Reset Transformer</button>
+              <button id="transformerTrainPauseButton" class="primary-button" type="button">Train</button>
+            </div>
+            <div class="button-row">
+              <button id="transformerStepButton" class="secondary-button" type="button">Step Batch</button>
+              <button id="transformerEpochButton" class="secondary-button" type="button">Train Epoch</button>
+            </div>
+            <button id="transformerGenerateButton" class="primary-button accent" type="button">Generate Transformer</button>
+          </div>
+        </section>
+
+        <section id="compareControls" class="control-section" aria-label="Comparison controls">
+          <div class="button-stack">
+            <button id="compareGenerateButton" class="primary-button accent" type="button">Generate Comparison</button>
+          </div>
+        </section>
+
+        <p id="statusLine" class="status-line" role="status"></p>
+      </section>
+
+      <section class="workspace" aria-label="Model results">
+        <section id="ngramPane" class="tab-pane active" aria-label="N-gram lesson">
+          <section class="panel stats-panel" aria-labelledby="stats-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Learned Counts</p>
+                <h2 id="stats-title">Corpus Statistics</h2>
+              </div>
+            </div>
+            <div id="statsGrid" class="stats-grid"></div>
+          </section>
+
+          <section class="panel inspector-panel" aria-labelledby="inspector-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Next Character</p>
+                <h2 id="inspector-title">Context Inspector</h2>
+              </div>
+            </div>
+
+            <div id="seedContext" class="seed-context"></div>
+
+            <label class="field compact-field">
+              <span>Inspect context</span>
+              <input id="contextInput" type="text" list="contextList" autocomplete="off" placeholder="Use seed suffix">
+              <datalist id="contextList"></datalist>
+            </label>
+
+            <div class="inspector-grid">
+              <div>
+                <h3>Probability Chart</h3>
+                <div id="probabilityChart" class="probability-chart"></div>
+              </div>
+              <div>
+                <h3>Top Choices</h3>
+                <ol id="topPredictions" class="prediction-list"></ol>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel generation-panel" aria-labelledby="generation-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Sampling</p>
+                <h2 id="generation-title">N-gram Generated Text</h2>
+              </div>
+            </div>
+            <pre id="generatedText" class="generated-output" aria-live="polite"></pre>
+          </section>
+
+          <section class="panel comparison-panel" aria-labelledby="comparison-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Temperature</p>
+                <h2 id="comparison-title">Randomness Comparison</h2>
+              </div>
+            </div>
+            <div id="temperatureComparisons" class="comparison-grid"></div>
+          </section>
+
+          <section class="panel checks-panel" aria-labelledby="checks-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Self-checks</p>
+                <h2 id="checks-title">N-gram Health</h2>
+              </div>
+            </div>
+            <ul id="checksList" class="checks-list"></ul>
+          </section>
+
+          <section class="panel explanation-panel" aria-labelledby="explain-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Plain English</p>
+                <h2 id="explain-title">What N-grams Show</h2>
+              </div>
+            </div>
+            <div class="explanation-grid">
+              <p>
+                A character is one symbol: a letter, space, punctuation mark, or line break.
+                The model only sees these symbols, not words or meanings.
+              </p>
+              <p>
+                A context is the last N characters before the next one. With order 2, the
+                context for predicting the next character after "th" is exactly "th".
+              </p>
+              <p>
+                An n-gram table counts what character followed each context in the corpus.
+                Counts become probabilities by dividing each count by the total for that context.
+              </p>
+              <p>
+                Generation repeats one small step: look at the current context, sample a next
+                character from its probabilities, append it, and slide the context forward.
+              </p>
+              <p>
+                This model has no understanding. It imitates local patterns from the training
+                text, so it can sound familiar while saying things with no real intent.
+              </p>
+              <p>
+                Higher order can sound more locally plausible because the context is longer,
+                but it can also overfit, repeat exact fragments, or fall back when a context
+                was never seen.
+              </p>
+            </div>
+          </section>
+        </section>
+
+        <section id="neuralPane" class="tab-pane" aria-label="Neural lesson">
+          <section class="panel stats-panel" aria-labelledby="neural-stats-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Learned Weights</p>
+                <h2 id="neural-stats-title">Neural Model Statistics</h2>
+              </div>
+            </div>
+            <div id="neuralStatsGrid" class="stats-grid"></div>
+          </section>
+
+          <section class="panel training-panel" aria-labelledby="training-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Training</p>
+                <h2 id="training-title">Loss And Progress</h2>
+              </div>
+              <span id="weightChangeBadge" class="weight-badge">No step yet</span>
+            </div>
+            <div class="training-grid">
+              <div>
+                <div id="trainingProgress" class="progress-track"><span></span></div>
+                <div id="lossChart" class="loss-chart"></div>
+              </div>
+              <div class="training-readout">
+                <span id="lossValue" class="big-number">-</span>
+                <span class="muted-label">eval loss</span>
+                <span id="epochValue" class="metric-line">Epoch 0</span>
+                <span id="batchValue" class="metric-line">Batch 0</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel neural-example-panel" aria-labelledby="neural-example-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Forward Pass</p>
+                <h2 id="neural-example-title">Current Prediction</h2>
+              </div>
+            </div>
+
+            <div class="neural-example-grid">
+              <div>
+                <h3>Context Tokens</h3>
+                <div id="neuralContextTokens" class="token-strip"></div>
+              </div>
+              <div>
+                <h3>Target / Prediction</h3>
+                <div class="target-grid">
+                  <span>Target</span>
+                  <strong id="targetChar">-</strong>
+                  <span>Predicted</span>
+                  <strong id="predictedChar">-</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel neural-viz-panel" aria-labelledby="neural-viz-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Activations</p>
+                <h2 id="neural-viz-title">Inside The Tiny Network</h2>
+              </div>
+            </div>
+
+            <div class="neural-viz-grid">
+              <div>
+                <h3>Input Embeddings</h3>
+                <div id="embeddingHeatmap" class="heatmap"></div>
+              </div>
+              <div>
+                <h3>Hidden Layer</h3>
+                <div id="hiddenHeatmap" class="heatmap"></div>
+              </div>
+            </div>
+
+            <div class="inspector-grid output-grid">
+              <div>
+                <h3>Output Probabilities</h3>
+                <div id="neuralProbabilityChart" class="probability-chart"></div>
+              </div>
+              <div>
+                <h3>Top Choices</h3>
+                <ol id="neuralTopPredictions" class="prediction-list"></ol>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel generation-panel" aria-labelledby="neural-generation-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Sampling</p>
+                <h2 id="neural-generation-title">Neural Generated Text</h2>
+              </div>
+            </div>
+            <pre id="neuralGeneratedText" class="generated-output" aria-live="polite"></pre>
+          </section>
+
+          <section class="panel checks-panel" aria-labelledby="neural-checks-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Self-checks</p>
+                <h2 id="neural-checks-title">Neural Health</h2>
+              </div>
+            </div>
+            <ul id="neuralChecksList" class="checks-list"></ul>
+          </section>
+
+          <section class="panel explanation-panel" aria-labelledby="neural-explain-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Plain English</p>
+                <h2 id="neural-explain-title">What Changes In Phase 2</h2>
+              </div>
+            </div>
+            <div class="explanation-grid">
+              <p>
+                The n-gram model stores direct counts for exact contexts. The neural model
+                stores learned numbers called weights and uses them to calculate probabilities.
+              </p>
+              <p>
+                Each context character becomes a small learned embedding. The network combines
+                those embedding values instead of looking up one exact count table row.
+              </p>
+              <p>
+                The hidden layer is a compact intermediate representation. Its activations
+                change as the model reacts to the current context.
+              </p>
+              <p>
+                Loss measures how surprised the model was by the true next character. Lower
+                loss means the assigned probability for the target character improved.
+              </p>
+              <p>
+                Backpropagation pushes errors backward through the output, hidden layer, and
+                embeddings, then SGD nudges each weight by a small amount.
+              </p>
+              <p>
+                This is still only next-character prediction. It can generalize across similar
+                contexts better than raw counts, but it still has no understanding.
+              </p>
+            </div>
+          </section>
+        </section>
+
+        <section id="transformerPane" class="tab-pane" aria-label="Transformer lesson">
+          <section class="panel stats-panel" aria-labelledby="transformer-stats-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Self-attention</p>
+                <h2 id="transformer-stats-title">Transformer Statistics</h2>
+              </div>
+            </div>
+            <div id="transformerStatsGrid" class="stats-grid"></div>
+          </section>
+
+          <section class="panel training-panel" aria-labelledby="transformer-training-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Training</p>
+                <h2 id="transformer-training-title">Loss And Progress</h2>
+              </div>
+              <span id="transformerWeightChangeBadge" class="weight-badge">No step yet</span>
+            </div>
+            <div class="training-grid">
+              <div>
+                <div id="transformerTrainingProgress" class="progress-track"><span></span></div>
+                <div id="transformerLossChart" class="loss-chart"></div>
+              </div>
+              <div class="training-readout">
+                <span id="transformerLossValue" class="big-number">-</span>
+                <span class="muted-label">eval loss</span>
+                <span id="transformerEpochValue" class="metric-line">Epoch 0</span>
+                <span id="transformerBatchValue" class="metric-line">Batch 0</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel transformer-attention-panel" aria-labelledby="attention-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Queries + Keys + Values</p>
+                <h2 id="attention-title">Attention Visualization</h2>
+              </div>
+            </div>
+
+            <div class="neural-example-grid">
+              <div>
+                <h3>Context Tokens</h3>
+                <div id="transformerContextTokens" class="token-strip"></div>
+              </div>
+              <div>
+                <h3>Target / Prediction</h3>
+                <div class="target-grid">
+                  <span>Target</span>
+                  <strong id="transformerTargetChar">-</strong>
+                  <span>Predicted</span>
+                  <strong id="transformerPredictedChar">-</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="attention-controls">
+              <label class="field compact-field">
+                <span>Inspect token position</span>
+                <select id="attentionPositionSelect"></select>
+              </label>
+            </div>
+
+            <div class="attention-layout">
+              <div>
+                <h3>Attention Heatmap</h3>
+                <div id="attentionHeatmap" class="attention-heatmap"></div>
+              </div>
+              <div>
+                <h3>Selected Token Attends To</h3>
+                <div id="attentionDistribution" class="attention-distribution"></div>
+              </div>
+            </div>
+
+            <div class="attention-captions">
+              <p>Each character creates a query: what am I looking for?</p>
+              <p>Each character creates a key: what information do I offer?</p>
+              <p>Attention compares queries and keys.</p>
+              <p>The model uses attention weights to mix value vectors.</p>
+              <p>This helps the model use relevant earlier characters.</p>
+            </div>
+          </section>
+
+          <section class="panel neural-viz-panel" aria-labelledby="transformer-output-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Prediction</p>
+                <h2 id="transformer-output-title">Transformer Output</h2>
+              </div>
+            </div>
+
+            <div class="neural-viz-grid">
+              <div>
+                <h3>Query Vector Snapshot</h3>
+                <div id="queryHeatmap" class="heatmap"></div>
+              </div>
+              <div>
+                <h3>Value Vector Snapshot</h3>
+                <div id="valueHeatmap" class="heatmap"></div>
+              </div>
+            </div>
+
+            <div class="inspector-grid output-grid">
+              <div>
+                <h3>Output Probabilities</h3>
+                <div id="transformerProbabilityChart" class="probability-chart"></div>
+              </div>
+              <div>
+                <h3>Top Choices</h3>
+                <ol id="transformerTopPredictions" class="prediction-list"></ol>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel generation-panel" aria-labelledby="transformer-generation-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Sampling</p>
+                <h2 id="transformer-generation-title">Transformer Generated Text</h2>
+              </div>
+            </div>
+            <pre id="transformerGeneratedText" class="generated-output" aria-live="polite"></pre>
+          </section>
+
+          <section class="panel checks-panel" aria-labelledby="transformer-checks-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Self-checks</p>
+                <h2 id="transformer-checks-title">Transformer Health</h2>
+              </div>
+            </div>
+            <ul id="transformerChecksList" class="checks-list"></ul>
+          </section>
+
+          <section class="panel explanation-panel" aria-labelledby="transformer-explain-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Plain English</p>
+                <h2 id="transformer-explain-title">What Attention Adds</h2>
+              </div>
+            </div>
+            <div class="explanation-grid">
+              <p>
+                The transformer still predicts the next character. Its difference is that
+                every context position can compare itself with the other positions.
+              </p>
+              <p>
+                Queries ask what a position is looking for. Keys describe what each position
+                offers. Their dot products become attention scores.
+              </p>
+              <p>
+                Softmax turns attention scores into weights that sum to 1 for each query
+                position. Brighter cells mean stronger attention.
+              </p>
+              <p>
+                Values carry the information that gets mixed together. The weighted mix is
+                passed to a small feed-forward layer and then to the next-character softmax.
+              </p>
+              <p>
+                This tiny model uses one attention head and one block. Real LLMs stack many
+                layers, many heads, larger vocabularies, and vastly more data.
+              </p>
+              <p>
+                The attention heatmap is real model state from the current forward pass, not a
+                hand-drawn illustration.
+              </p>
+            </div>
+          </section>
+        </section>
+
+        <section id="comparePane" class="tab-pane" aria-label="Model comparison">
+          <section class="panel comparison-panel" aria-labelledby="model-compare-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Baseline vs Weights</p>
+                <h2 id="model-compare-title">Generated Output Comparison</h2>
+              </div>
+            </div>
+            <div class="comparison-grid three-up">
+              <article class="comparison-item">
+                <h3>N-gram Baseline</h3>
+                <pre id="compareNgramOutput"></pre>
+              </article>
+              <article class="comparison-item">
+                <h3>Neural Model</h3>
+                <pre id="compareNeuralOutput"></pre>
+              </article>
+              <article class="comparison-item">
+                <h3>Tiny Transformer</h3>
+                <pre id="compareTransformerOutput"></pre>
+              </article>
+            </div>
+          </section>
+
+          <section class="panel explanation-panel" aria-labelledby="compare-explain-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">What To Notice</p>
+                <h2 id="compare-explain-title">Comparing The Predictors</h2>
+              </div>
+            </div>
+            <div class="explanation-grid">
+              <p>
+                The n-gram baseline usually copies local fragments well when the exact context
+                was seen. Its weakness appears when a context was rare or unseen.
+              </p>
+              <p>
+                The neural model starts out weak because its weights are random. Training lowers
+                loss by making the true next character more likely across many examples.
+              </p>
+              <p>
+                With a tiny corpus and tiny network, neural output may be rough. That roughness
+                is useful: it makes the learning process visible.
+              </p>
+              <p>
+                Both models predict the next character only. Better-looking output is not the
+                same thing as comprehension.
+              </p>
+            </div>
+          </section>
+        </section>
+      </section>
+    </main>
+
+    <script src="js/ngram.js" defer></script>
+    <script src="js/neural.js" defer></script>
+    <script src="js/transformer.js" defer></script>
+    <script src="js/charts.js" defer></script>
+    <script src="js/ui.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </body>
+</html>
