@@ -31,8 +31,54 @@
       "No one ships a poem until the kettle sings twice and the lantern blinks.",
       "When logs grow restless, the operators braid them into quiet ribbons.",
       "By moonset, every button is labeled, every hinge thanked, and every token tucked into bed."
+    ].join("\n"),
+    carol: [
+      "Marley was dead: to begin with. There is no doubt whatever about that. The register of his burial was signed by the clergyman, the clerk, the undertaker, and the chief mourner.",
+      "Scrooge signed it. And Scrooge's name was good upon Change, for anything he chose to put his hand to. Old Marley was as dead as a door-nail.",
+      "Mind! I don't mean to say that I know, of my own knowledge, what there is particularly dead about a door-nail. I might have been inclined, myself, to regard a coffin-nail as the deadest piece of ironmongery in the trade.",
+      "But the wisdom of our ancestors is in the simile; and my unhallowed hands shall not disturb it, or the country's done for. You will therefore permit me to repeat, emphatically, that Marley was as dead as a door-nail.",
+      "Scrooge knew he was dead? Of course he did. How could it be otherwise? Scrooge and he were partners for I don't know how many years.",
+      "Scrooge was his sole executor, his sole administrator, his sole assign, his sole residuary legatee, his sole friend, and sole mourner.",
+      "And even Scrooge was not so dreadfully cut up by the sad event, but that he was an excellent man of business on the very day of the funeral, and solemnised it with an undoubted bargain.",
+      "The mention of Marley's funeral brings me back to the point I started from. There is no doubt that Marley was dead.",
+      "This must be distinctly understood, or nothing wonderful can come of the story I am going to relate.",
+      "Scrooge never painted out Old Marley's name. There it stood, years afterwards, above the warehouse door: Scrooge and Marley.",
+      "The firm was known as Scrooge and Marley. Sometimes people new to the business called Scrooge Scrooge, and sometimes Marley, but he answered to both names. It was all the same to him.",
+      "Oh! But he was a tight-fisted hand at the grindstone, Scrooge! a squeezing, wrenching, grasping, scraping, clutching, covetous old sinner!",
+      "Hard and sharp as flint, from which no steel had ever struck out generous fire; secret, and self-contained, and solitary as an oyster.",
+      "The cold within him froze his old features, nipped his pointed nose, shrivelled his cheek, stiffened his gait; made his eyes red, his thin lips blue; and spoke out shrewdly in his grating voice.",
+      "A frosty rime was on his head, and on his eyebrows, and his wiry chin. He carried his own low temperature always about with him.",
+      "External heat and cold had little influence on Scrooge. No warmth could warm, no wintry weather chill him.",
+      "No wind that blew was bitterer than he, no falling snow was more intent upon its purpose, no pelting rain less open to entreaty.",
+      "Foul weather didn't know where to have him. The heaviest rain, and snow, and hail, and sleet, could boast of the advantage over him in only one respect.",
+      "They often came down handsomely, and Scrooge never did."
     ].join("\n")
   };
+
+  var CORPUS_META = {
+    shakespeare: {
+      size: "tiny",
+      label: "Tiny Shakespeare sample",
+      guidance: "Tiny corpora train quickly but produce brittle, repetitive output. They are good for seeing the mechanics clearly."
+    },
+    procian: {
+      size: "tiny",
+      label: "Tiny Procian sample",
+      guidance: "Tiny corpora train quickly and make style shifts obvious, but generated text can overfit and loop."
+    },
+    carol: {
+      size: "medium",
+      label: "Medium Christmas Carol excerpt",
+      guidance: "Medium corpora train slower, but they provide more repeated patterns, richer punctuation, and more textlike statistics."
+    },
+    custom: {
+      size: "custom",
+      label: "Custom text",
+      guidance: "Custom corpora depend on what you paste. More clean text usually gives better statistics, but training takes longer."
+    }
+  };
+
+  var CHECKPOINT_EPOCHS = [0, 1, 3, 6, 12];
 
   var refs = {};
   var activeTab = "ngram";
@@ -50,12 +96,17 @@
   var lastNgramGeneration = null;
   var lastNeuralGeneration = null;
   var lastTransformerGeneration = null;
+  var neuralCheckpointSamples = [];
+  var transformerCheckpointSamples = [];
   var neuralRunning = false;
   var neuralAnimationId = 0;
   var transformerRunning = false;
   var transformerAnimationId = 0;
   var neuralTinyReductionCheck = null;
   var transformerTinyReductionCheck = null;
+  var corpusRevision = 0;
+  var neuralCorpusRevision = -1;
+  var transformerCorpusRevision = -1;
 
   function $(id) {
     return document.getElementById(id);
@@ -102,6 +153,124 @@
       return explicit;
     }
     return settings.seed.slice(-settings.order);
+  }
+
+  function updateCorpusGuide() {
+    var key = refs.corpusSelect.value;
+    var meta = CORPUS_META[key] || CORPUS_META.custom;
+    var charCount = refs.corpusText ? refs.corpusText.value.length : 0;
+    refs.corpusSizeBadge.textContent = meta.size;
+    refs.corpusSizeBadge.className = "size-badge " + meta.size;
+    refs.corpusGuidance.textContent = meta.guidance + " Current text: " + ui.formatNumber(charCount) + " characters.";
+  }
+
+  function markCorpusChanged() {
+    corpusRevision += 1;
+  }
+
+  function seededRandom(seedText) {
+    var seed = 2166136261;
+    String(seedText || "text-goblin").split("").forEach(function (char) {
+      seed ^= char.charCodeAt(0);
+      seed = Math.imul(seed, 16777619);
+    });
+
+    return function () {
+      seed = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      seed ^= seed + Math.imul(seed ^ (seed >>> 7), 61 | seed);
+      return ((seed ^ (seed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function checkpointSampleLength(settings) {
+    return Math.min(settings.length, 180);
+  }
+
+  function hasCheckpoint(samples, epoch) {
+    return samples.some(function (sample) {
+      return sample.epoch === epoch;
+    });
+  }
+
+  function upsertCheckpointSample(samples, sample) {
+    var next = samples.filter(function (existing) {
+      return existing.epoch !== sample.epoch;
+    });
+    next.push(sample);
+    next.sort(function (a, b) {
+      return a.epoch - b.epoch;
+    });
+    return next;
+  }
+
+  function captureNeuralCheckpoint(epoch, stats) {
+    if (!neuralModel.isReady() || hasCheckpoint(neuralCheckpointSamples, epoch)) {
+      return false;
+    }
+
+    var settings = getSettings();
+    var currentStats = stats || neuralModel.getStats();
+    var generated = neuralModel.generate(settings.seed, checkpointSampleLength(settings), {
+      temperature: settings.temperature,
+      randomSource: seededRandom("neural-live-checkpoint-" + settings.seed)
+    });
+
+    neuralCheckpointSamples = upsertCheckpointSample(neuralCheckpointSamples, {
+      epoch: epoch,
+      loss: currentStats.currentLoss,
+      text: generated.text
+    });
+    return true;
+  }
+
+  function captureTransformerCheckpoint(epoch, stats) {
+    if (!transformerModel.isReady() || hasCheckpoint(transformerCheckpointSamples, epoch)) {
+      return false;
+    }
+
+    var settings = getSettings();
+    var currentStats = stats || transformerModel.getStats();
+    var generated = transformerModel.generate(settings.seed, checkpointSampleLength(settings), {
+      temperature: settings.temperature,
+      randomSource: seededRandom("transformer-live-checkpoint-" + settings.seed)
+    });
+
+    transformerCheckpointSamples = upsertCheckpointSample(transformerCheckpointSamples, {
+      epoch: epoch,
+      loss: currentStats.currentLoss,
+      text: generated.text
+    });
+    return true;
+  }
+
+  function captureNeuralMilestones() {
+    if (!neuralModel.isReady()) {
+      return false;
+    }
+
+    var stats = neuralModel.getStats();
+    var changed = false;
+    CHECKPOINT_EPOCHS.forEach(function (epoch) {
+      if (epoch <= stats.epoch && captureNeuralCheckpoint(epoch, stats)) {
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function captureTransformerMilestones() {
+    if (!transformerModel.isReady()) {
+      return false;
+    }
+
+    var stats = transformerModel.getStats();
+    var changed = false;
+    CHECKPOINT_EPOCHS.forEach(function (epoch) {
+      if (epoch <= stats.epoch && captureTransformerCheckpoint(epoch, stats)) {
+        changed = true;
+      }
+    });
+    return changed;
   }
 
   function setActiveTab(tabName) {
@@ -167,9 +336,12 @@
       hiddenSize: settings.hiddenSize,
       embeddingSize: 6
     });
+    neuralCorpusRevision = corpusRevision;
     lastNeuralGeneration = null;
+    neuralCheckpointSamples = [];
     refs.neuralGeneratedText.textContent = "";
     neuralTinyReductionCheck = runNeuralTinyReductionCheck();
+    captureNeuralCheckpoint(0);
     renderNeuralViews();
 
     var stats = neuralModel.getStats();
@@ -189,6 +361,7 @@
     var stats = neuralModel.getStats();
     if (
       stats.characters !== refs.corpusText.value.length ||
+      neuralCorpusRevision !== corpusRevision ||
       stats.contextLength !== settings.neuralContextLength ||
       stats.hiddenSize !== settings.hiddenSize ||
       !stats.vocabularySize
@@ -211,9 +384,12 @@
       embeddingSize: settings.transformerEmbeddingSize,
       feedForwardSize: settings.transformerEmbeddingSize * 2
     });
+    transformerCorpusRevision = corpusRevision;
     lastTransformerGeneration = null;
+    transformerCheckpointSamples = [];
     refs.transformerGeneratedText.textContent = "";
     transformerTinyReductionCheck = runTransformerTinyReductionCheck();
+    captureTransformerCheckpoint(0);
     renderTransformerViews();
 
     var stats = transformerModel.getStats();
@@ -233,6 +409,7 @@
     var stats = transformerModel.getStats();
     if (
       stats.characters !== refs.corpusText.value.length ||
+      transformerCorpusRevision !== corpusRevision ||
       stats.contextLength !== settings.transformerContextLength ||
       stats.embeddingSize !== settings.transformerEmbeddingSize ||
       !stats.vocabularySize
@@ -396,6 +573,7 @@
 
     var settings = getSettings();
     var result = neuralModel.stepBatch(settings.batchSize, settings.learningRate);
+    captureNeuralMilestones();
     renderNeuralViews();
     ui.setStatus(refs.statusLine, "Stepped one neural batch. Eval loss: " + formatLoss(result.loss) + ".");
   }
@@ -409,6 +587,7 @@
 
     var settings = getSettings();
     var result = neuralModel.trainEpoch(settings.learningRate, settings.batchSize);
+    captureNeuralMilestones();
     renderNeuralViews();
     ui.setStatus(refs.statusLine, "Trained one neural epoch across " + result.batches + " batches. Eval loss: " + formatLoss(result.loss) + ".");
   }
@@ -450,6 +629,7 @@
     for (var step = 0; step < 2; step += 1) {
       neuralModel.stepBatch(settings.batchSize, settings.learningRate);
     }
+    captureNeuralMilestones();
     renderNeuralViews();
     neuralAnimationId = window.requestAnimationFrame(neuralTrainingTick);
   }
@@ -513,6 +693,8 @@
     charts.renderProbabilityChart(refs.neuralProbabilityChart, probabilityInfo, 14);
     ui.renderPredictions(refs.neuralTopPredictions, probabilityInfo, 9);
     ui.renderChecks(refs.neuralChecksList, buildNeuralChecks(probabilityInfo, stats, lastNeuralGeneration));
+    ui.renderWhatChanged(refs.neuralWhatChanged, buildWhatChanged("neural", neuralModel, probabilityInfo, stats, lastNeuralGeneration));
+    ui.renderCheckpointSamples(refs.neuralCheckpointSamples, neuralCheckpointSamples);
   }
 
   function buildNeuralChecks(probabilityInfo, stats, generation) {
@@ -602,6 +784,47 @@
     );
   }
 
+  function buildNeuralCheckpoints() {
+    if (!ensureNeuralReady()) {
+      renderNeuralViews();
+      ui.setStatus(refs.statusLine, "The neural model needs a trainable corpus before checkpoint samples.");
+      return;
+    }
+
+    var settings = getSettings();
+    var sampleLength = Math.min(settings.length, 180);
+    var checkpointModel = new TinyNeuralTextModel({
+      contextLength: settings.neuralContextLength,
+      hiddenSize: settings.hiddenSize,
+      embeddingSize: 6
+    });
+    checkpointModel.resetForTraining(refs.corpusText.value, {
+      contextLength: settings.neuralContextLength,
+      hiddenSize: settings.hiddenSize,
+      embeddingSize: 6
+    });
+
+    var currentEpoch = 0;
+    neuralCheckpointSamples = CHECKPOINT_EPOCHS.map(function (targetEpoch) {
+      while (currentEpoch < targetEpoch) {
+        checkpointModel.trainEpoch(settings.learningRate, settings.batchSize);
+        currentEpoch += 1;
+      }
+      var generated = checkpointModel.generate(settings.seed, sampleLength, {
+        temperature: settings.temperature,
+        randomSource: seededRandom("neural-checkpoint-" + settings.seed)
+      });
+      return {
+        epoch: targetEpoch,
+        loss: checkpointModel.currentLoss,
+        text: generated.text
+      };
+    });
+
+    renderNeuralViews();
+    ui.setStatus(refs.statusLine, "Built neural checkpoint samples for 0, 1, 3, 6, and 12 epochs.");
+  }
+
   function stepTransformerBatch() {
     if (!ensureTransformerReady()) {
       renderTransformerViews();
@@ -611,6 +834,7 @@
 
     var settings = getSettings();
     var result = transformerModel.stepBatch(settings.transformerBatchSize, settings.transformerLearningRate);
+    captureTransformerMilestones();
     renderTransformerViews();
     ui.setStatus(refs.statusLine, "Stepped one transformer batch. Eval loss: " + formatLoss(result.loss) + ".");
   }
@@ -624,6 +848,7 @@
 
     var settings = getSettings();
     var result = transformerModel.trainEpoch(settings.transformerLearningRate, settings.transformerBatchSize);
+    captureTransformerMilestones();
     renderTransformerViews();
     ui.setStatus(refs.statusLine, "Trained one transformer epoch across " + result.batches + " batches. Eval loss: " + formatLoss(result.loss) + ".");
   }
@@ -665,6 +890,7 @@
 
     var settings = getSettings();
     transformerModel.stepBatch(settings.transformerBatchSize, settings.transformerLearningRate);
+    captureTransformerMilestones();
     renderTransformerViews();
     transformerAnimationId = window.requestAnimationFrame(transformerTrainingTick);
   }
@@ -747,6 +973,8 @@
     charts.renderProbabilityChart(refs.transformerProbabilityChart, probabilityInfo, 14);
     ui.renderPredictions(refs.transformerTopPredictions, probabilityInfo, 9);
     ui.renderChecks(refs.transformerChecksList, buildTransformerChecks(probabilityInfo, stats, view, lastTransformerGeneration));
+    ui.renderWhatChanged(refs.transformerWhatChanged, buildWhatChanged("transformer", transformerModel, probabilityInfo, stats, lastTransformerGeneration));
+    ui.renderCheckpointSamples(refs.transformerCheckpointSamples, transformerCheckpointSamples);
   }
 
   function buildTransformerChecks(probabilityInfo, stats, view, generation) {
@@ -858,6 +1086,84 @@
     );
   }
 
+  function buildTransformerCheckpoints() {
+    if (!ensureTransformerReady()) {
+      renderTransformerViews();
+      ui.setStatus(refs.statusLine, "The transformer needs a trainable corpus before checkpoint samples.");
+      return;
+    }
+
+    var settings = getSettings();
+    var sampleLength = Math.min(settings.length, 180);
+    var checkpointModel = new TinyTransformerTextModel({
+      contextLength: settings.transformerContextLength,
+      embeddingSize: settings.transformerEmbeddingSize,
+      feedForwardSize: settings.transformerEmbeddingSize * 2
+    });
+    checkpointModel.resetForTraining(refs.corpusText.value, {
+      contextLength: settings.transformerContextLength,
+      embeddingSize: settings.transformerEmbeddingSize,
+      feedForwardSize: settings.transformerEmbeddingSize * 2
+    });
+
+    var currentEpoch = 0;
+    transformerCheckpointSamples = CHECKPOINT_EPOCHS.map(function (targetEpoch) {
+      while (currentEpoch < targetEpoch) {
+        checkpointModel.trainEpoch(settings.transformerLearningRate, settings.transformerBatchSize);
+        currentEpoch += 1;
+      }
+      var generated = checkpointModel.generate(settings.seed, sampleLength, {
+        temperature: settings.temperature,
+        randomSource: seededRandom("transformer-checkpoint-" + settings.seed)
+      });
+      return {
+        epoch: targetEpoch,
+        loss: checkpointModel.currentLoss,
+        text: generated.text
+      };
+    });
+
+    renderTransformerViews();
+    ui.setStatus(refs.statusLine, "Built transformer checkpoint samples for 0, 1, 3, 6, and 12 epochs.");
+  }
+
+  function buildWhatChanged(modelName, model, probabilityInfo, stats, generation) {
+    if (!stats || stats.batch === 0) {
+      return [];
+    }
+
+    var initialLoss = model.lossHistory && model.lossHistory.length ? model.lossHistory[0] : null;
+    var currentLoss = stats.currentLoss;
+    var top = probabilityInfo.probabilities[0];
+    var lossDetail = Number.isFinite(initialLoss) && Number.isFinite(currentLoss)
+      ? "Eval loss moved from " + formatLoss(initialLoss) + " to " + formatLoss(currentLoss) + "."
+      : "The model has begun updating weights from examples.";
+    var topDetail = top
+      ? "For the current context, the top next character is " + charts.formatChar(top.char) + " at " + charts.percent(top.probability) + "."
+      : "The output distribution will sharpen as training sees repeated patterns.";
+
+    return [
+      {
+        title: "Loss dropped",
+        detail: lossDetail + " Lower loss means the true next character is receiving more probability."
+      },
+      {
+        title: "Probabilities sharpened",
+        detail: topDetail + " Training pushes likely choices above unlikely ones."
+      },
+      {
+        title: "Sequences improved",
+        detail: "Common character runs, spaces, punctuation, and repeated local patterns become easier for the " + modelName + " model to predict."
+      },
+      {
+        title: "Output became more corpus-like",
+        detail: generation
+          ? "The latest generated sample should better echo the corpus rhythm and character habits."
+          : "Generate text or build checkpoints to compare samples as training progresses."
+      }
+    ];
+  }
+
   function renderCompareViews() {
     if (!refs.compareNgramOutput.textContent) {
       refs.compareNgramOutput.textContent = "Generate a comparison to see n-gram output.";
@@ -928,6 +1234,10 @@
     refs.compareNgramOutput.textContent = "";
     refs.compareNeuralOutput.textContent = "";
     refs.compareTransformerOutput.textContent = "";
+    neuralCheckpointSamples = [];
+    transformerCheckpointSamples = [];
+    markCorpusChanged();
+    updateCorpusGuide();
     ui.renderTemperatureComparisons(refs.temperatureComparisons, [], 2);
     trainNgramModel();
     resetNeuralModel();
@@ -944,6 +1254,8 @@
       if (refs.corpusSelect.value !== "custom") {
         refs.corpusText.value = CORPORA[refs.corpusSelect.value];
       }
+      markCorpusChanged();
+      updateCorpusGuide();
       trainNgramModel();
       resetNeuralModel();
       resetTransformerModel();
@@ -951,8 +1263,17 @@
 
     refs.corpusText.addEventListener("input", function () {
       refs.corpusSelect.value = "custom";
+      markCorpusChanged();
+      updateCorpusGuide();
       stopNeuralTraining();
       stopTransformerTraining();
+      lastNeuralGeneration = null;
+      lastTransformerGeneration = null;
+      neuralCheckpointSamples = [];
+      transformerCheckpointSamples = [];
+      refs.neuralGeneratedText.textContent = "";
+      refs.transformerGeneratedText.textContent = "";
+      renderAllViews();
     });
 
     refs.orderSelect.addEventListener("change", function () {
@@ -986,12 +1307,16 @@
     refs.neuralStepButton.addEventListener("click", stepNeuralBatch);
     refs.neuralEpochButton.addEventListener("click", trainNeuralEpoch);
     refs.neuralGenerateButton.addEventListener("click", generateNeuralText);
+    refs.neuralCheckpointButton.addEventListener("click", buildNeuralCheckpoints);
+    refs.neuralCheckpointPanelButton.addEventListener("click", buildNeuralCheckpoints);
 
     refs.transformerResetButton.addEventListener("click", resetTransformerModel);
     refs.transformerTrainPauseButton.addEventListener("click", toggleTransformerTraining);
     refs.transformerStepButton.addEventListener("click", stepTransformerBatch);
     refs.transformerEpochButton.addEventListener("click", trainTransformerEpoch);
     refs.transformerGenerateButton.addEventListener("click", generateTransformerText);
+    refs.transformerCheckpointButton.addEventListener("click", buildTransformerCheckpoints);
+    refs.transformerCheckpointPanelButton.addEventListener("click", buildTransformerCheckpoints);
     refs.attentionPositionSelect.addEventListener("change", renderTransformerViews);
 
     refs.compareGenerateButton.addEventListener("click", generateComparison);
@@ -1013,6 +1338,8 @@
   function collectRefs() {
     [
       "corpusSelect",
+      "corpusSizeBadge",
+      "corpusGuidance",
       "corpusText",
       "orderSelect",
       "lengthInput",
@@ -1054,6 +1381,8 @@
       "neuralStepButton",
       "neuralEpochButton",
       "neuralGenerateButton",
+      "neuralCheckpointButton",
+      "neuralCheckpointPanelButton",
       "neuralStatsGrid",
       "trainingProgress",
       "lossChart",
@@ -1069,6 +1398,8 @@
       "neuralProbabilityChart",
       "neuralTopPredictions",
       "neuralGeneratedText",
+      "neuralWhatChanged",
+      "neuralCheckpointSamples",
       "neuralChecksList",
       "transformerContextSelect",
       "transformerEmbeddingSelect",
@@ -1079,6 +1410,8 @@
       "transformerStepButton",
       "transformerEpochButton",
       "transformerGenerateButton",
+      "transformerCheckpointButton",
+      "transformerCheckpointPanelButton",
       "transformerStatsGrid",
       "transformerTrainingProgress",
       "transformerLossChart",
@@ -1097,6 +1430,8 @@
       "transformerProbabilityChart",
       "transformerTopPredictions",
       "transformerGeneratedText",
+      "transformerWhatChanged",
+      "transformerCheckpointSamples",
       "transformerChecksList",
       "compareGenerateButton",
       "compareNgramOutput",

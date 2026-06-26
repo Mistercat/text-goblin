@@ -91,6 +91,8 @@ that token distributes its attention across the context.
 ## Controls
 
 - **Source** chooses Shakespeare, Procian, or custom text.
+- Built-in corpora are labeled by size: tiny or medium. Custom text is labeled
+  custom.
 - **Training text** can be edited directly.
 - **Seed text** starts generation for all model types.
 - **Generated length** controls how many new characters are sampled.
@@ -103,21 +105,36 @@ that token distributes its attention across the context.
   inspection.
 - **Compare** samples from the n-gram baseline, neural model, and tiny
   transformer with the same corpus, seed, length, and temperature.
+- **Build Checkpoints** in the neural and transformer tabs trains a temporary
+  copy of the model and shows generated samples after 0, 1, 3, 6, and 12
+  epochs.
 
 The neural and transformer loss charts show sampled evaluation loss, not the
 latest mini-batch loss. Mini-batch loss can bounce from batch to batch; sampled
 evaluation loss is a steadier signal for whether training is improving the
 model.
 
+The What Changed panels summarize the intended training effects: loss drops,
+probabilities sharpen, common character sequences improve, and output becomes
+more like the selected corpus.
+
 ## Built-in Corpora
 
-The Shakespeare sample uses a short public-domain excerpt from Hamlet. It has
-older punctuation, poetic phrasing, and familiar English letter patterns.
+The tiny Shakespeare sample uses a short public-domain excerpt from Hamlet. It
+has older punctuation, poetic phrasing, and familiar English letter patterns.
 
-The Procian sample is a deliberately odd fake corpus about robots, token
+The tiny Procian sample is a deliberately odd fake corpus about robots, token
 furnaces, deployment goblins, tree museums, macaroni art, and operational
 rituals. It shows that the same model machinery learns a different local style
 from a different dataset.
+
+The medium Christmas Carol excerpt is a larger public-domain passage from
+Charles Dickens. It trains more slowly than the tiny samples, but it gives the
+models more repeated word shapes, punctuation, spacing, and sentence rhythm.
+
+Tiny corpora train quickly and are useful for seeing mechanics. Their output is
+often brittle because there are few examples. Medium corpora take longer, but
+their statistics are more textlike.
 
 ## Validation
 

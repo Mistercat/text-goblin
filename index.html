@@ -42,11 +42,19 @@
         <label class="field">
           <span>Source</span>
           <select id="corpusSelect">
-            <option value="shakespeare">Shakespeare sample</option>
-            <option value="procian">Procian sample</option>
+            <option value="shakespeare">Tiny Shakespeare sample</option>
+            <option value="procian">Tiny Procian sample</option>
+            <option value="carol">Medium Christmas Carol excerpt</option>
             <option value="custom">Custom text</option>
           </select>
         </label>
+
+        <div class="corpus-guide" aria-live="polite">
+          <span id="corpusSizeBadge" class="size-badge">tiny</span>
+          <p id="corpusGuidance">
+            Tiny corpora train quickly but produce brittle, repetitive output.
+          </p>
+        </div>
 
         <label class="field corpus-field">
           <span>Training text</span>
@@ -146,6 +154,7 @@
               <button id="neuralEpochButton" class="secondary-button" type="button">Train Epoch</button>
             </div>
             <button id="neuralGenerateButton" class="primary-button accent" type="button">Generate Neural</button>
+            <button id="neuralCheckpointButton" class="secondary-button" type="button">Build Checkpoints</button>
           </div>
         </section>
 
@@ -192,6 +201,7 @@
               <button id="transformerEpochButton" class="secondary-button" type="button">Train Epoch</button>
             </div>
             <button id="transformerGenerateButton" class="primary-button accent" type="button">Generate Transformer</button>
+            <button id="transformerCheckpointButton" class="secondary-button" type="button">Build Checkpoints</button>
           </div>
         </section>
 
@@ -344,6 +354,16 @@
             </div>
           </section>
 
+          <section class="panel guidance-panel" aria-labelledby="neural-changed-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">After Training</p>
+                <h2 id="neural-changed-title">What Changed?</h2>
+              </div>
+            </div>
+            <div id="neuralWhatChanged" class="what-changed"></div>
+          </section>
+
           <section class="panel neural-example-panel" aria-labelledby="neural-example-title">
             <div class="section-heading">
               <div>
@@ -408,6 +428,17 @@
               </div>
             </div>
             <pre id="neuralGeneratedText" class="generated-output" aria-live="polite"></pre>
+          </section>
+
+          <section class="panel checkpoint-panel" aria-labelledby="neural-checkpoint-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Snapshots</p>
+                <h2 id="neural-checkpoint-title">Generation By Epoch</h2>
+              </div>
+              <button id="neuralCheckpointPanelButton" class="secondary-button" type="button">Build Checkpoints</button>
+            </div>
+            <div id="neuralCheckpointSamples" class="checkpoint-grid"></div>
           </section>
 
           <section class="panel checks-panel" aria-labelledby="neural-checks-title">
@@ -487,6 +518,16 @@
                 <span id="transformerBatchValue" class="metric-line">Batch 0</span>
               </div>
             </div>
+          </section>
+
+          <section class="panel guidance-panel" aria-labelledby="transformer-changed-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">After Training</p>
+                <h2 id="transformer-changed-title">What Changed?</h2>
+              </div>
+            </div>
+            <div id="transformerWhatChanged" class="what-changed"></div>
           </section>
 
           <section class="panel transformer-attention-panel" aria-labelledby="attention-title">
@@ -579,6 +620,17 @@
               </div>
             </div>
             <pre id="transformerGeneratedText" class="generated-output" aria-live="polite"></pre>
+          </section>
+
+          <section class="panel checkpoint-panel" aria-labelledby="transformer-checkpoint-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Snapshots</p>
+                <h2 id="transformer-checkpoint-title">Generation By Epoch</h2>
+              </div>
+              <button id="transformerCheckpointPanelButton" class="secondary-button" type="button">Build Checkpoints</button>
+            </div>
+            <div id="transformerCheckpointSamples" class="checkpoint-grid"></div>
           </section>
 
           <section class="panel checks-panel" aria-labelledby="transformer-checks-title">

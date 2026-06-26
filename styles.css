@@ -193,7 +193,9 @@ h3 {
 .training-panel,
 .neural-example-panel,
 .neural-viz-panel,
-.transformer-attention-panel {
+.transformer-attention-panel,
+.guidance-panel,
+.checkpoint-panel {
   padding: 18px;
 }
 
@@ -281,6 +283,47 @@ textarea:focus {
 .status-line {
   min-height: 1.25rem;
   margin: 12px 0 0;
+}
+
+.corpus-guide {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  margin: -2px 0 14px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffdf8;
+}
+
+.corpus-guide p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.size-badge {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: rgba(31, 122, 118, 0.12);
+  color: var(--teal-dark);
+  font-size: 0.74rem;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.size-badge.medium {
+  background: rgba(196, 124, 23, 0.16);
+  color: #7a4a0b;
+}
+
+.size-badge.custom {
+  background: rgba(169, 63, 85, 0.12);
+  color: #873144;
 }
 
 .button-row {
@@ -855,6 +898,81 @@ textarea:focus {
   font-weight: 700;
 }
 
+.checkpoint-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.checkpoint-item {
+  min-height: 180px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffdf8;
+  overflow: hidden;
+}
+
+.checkpoint-item h3,
+.checkpoint-meta {
+  margin: 0;
+  padding: 9px 10px;
+}
+
+.checkpoint-item h3 {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-soft);
+}
+
+.checkpoint-meta {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.checkpoint-item pre {
+  max-height: 190px;
+  margin: 0;
+  overflow: auto;
+  padding: 10px;
+  color: var(--text);
+  font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.what-changed ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.what-changed li {
+  min-height: 96px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fffdf8;
+}
+
+.what-changed strong,
+.what-changed span {
+  display: block;
+}
+
+.what-changed strong {
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+
+.what-changed span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
 .check-dot {
   width: 12px;
   height: 12px;
@@ -941,7 +1059,9 @@ textarea:focus {
   .neural-example-grid,
   .neural-viz-grid,
   .attention-layout,
-  .attention-captions {
+  .attention-captions,
+  .checkpoint-grid,
+  .what-changed ul {
     grid-template-columns: 1fr;
   }
 

@@ -443,6 +443,63 @@
     });
   }
 
+  function renderCheckpointSamples(container, samples) {
+    clear(container);
+
+    if (!samples || !samples.length) {
+      var empty = document.createElement("p");
+      empty.className = "empty-note";
+      empty.textContent = "Train normally to collect milestone snapshots, or build all checkpoints at once.";
+      container.appendChild(empty);
+      return;
+    }
+
+    samples.forEach(function (sample) {
+      var item = document.createElement("article");
+      item.className = "checkpoint-item";
+
+      var title = document.createElement("h3");
+      title.textContent = sample.epoch + " epoch" + (sample.epoch === 1 ? "" : "s");
+
+      var meta = document.createElement("p");
+      meta.className = "checkpoint-meta";
+      meta.textContent = "Eval loss " + (Number.isFinite(sample.loss) ? sample.loss.toFixed(4) : "-");
+
+      var pre = document.createElement("pre");
+      pre.textContent = sample.text || "";
+
+      item.appendChild(title);
+      item.appendChild(meta);
+      item.appendChild(pre);
+      container.appendChild(item);
+    });
+  }
+
+  function renderWhatChanged(container, items) {
+    clear(container);
+
+    if (!items || !items.length) {
+      var empty = document.createElement("p");
+      empty.className = "empty-note";
+      empty.textContent = "Train the model to see what changed.";
+      container.appendChild(empty);
+      return;
+    }
+
+    var list = document.createElement("ul");
+    items.forEach(function (item) {
+      var li = document.createElement("li");
+      var title = document.createElement("strong");
+      title.textContent = item.title;
+      var detail = document.createElement("span");
+      detail.textContent = item.detail;
+      li.appendChild(title);
+      li.appendChild(detail);
+      list.appendChild(li);
+    });
+    container.appendChild(list);
+  }
+
   global.TextGoblinUI = {
     clear: clear,
     formatNumber: formatNumber,
@@ -460,6 +517,8 @@
     renderAttentionPositionOptions: renderAttentionPositionOptions,
     renderAttentionHeatmap: renderAttentionHeatmap,
     renderAttentionDistribution: renderAttentionDistribution,
+    renderCheckpointSamples: renderCheckpointSamples,
+    renderWhatChanged: renderWhatChanged,
     setStatus: setStatus
   };
 })(window);
